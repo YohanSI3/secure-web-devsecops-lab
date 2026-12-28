@@ -389,6 +389,56 @@ a matché) est le comportement correct pour une correspondance exacte.
 Trouvé en testant réellement le flux (curl → `Cannot POST /` reçu tel
 quel, pas juste supposé), pas en relisant la config à froid.
 
+### Bug réel, trouvé en Phase 7 (scan d'en-têtes) : `helmet()` et Nginx posaient 4 en-têtes en double, avec des valeurs contradictoires
+
+`helmet()` (ligne ~42) est appelé sans option depuis le début de ce
+backend ([`src/index.js`](src/index.js)), et
+[`nginx/snippets/security-headers.conf`](../../nginx/snippets/security-headers.conf)
+pose ses propres en-têtes de sécurité au niveau `server` (donc sur
+**toutes** les `location`, y compris `/api/`). Les deux layers n'ont
+jamais été comparés tête-à-tête avant la Phase 7 : `curl -D -` sur
+`/api/health` à travers Nginx a montré 4 en-têtes dupliqués avec des
+valeurs **différentes** entre helmet et Nginx sur la même réponse :
+`Content-Security-Policy` (deux politiques différentes), `Strict-Transport-Security`
+(`max-age=15552000` côté helmet vs `max-age=31536000; ...; preload` côté
+Nginx), `X-Frame-Options` (`SAMEORIGIN` côté helmet vs `DENY` côté
+Nginx), `Referrer-Policy` (`no-referrer` côté helmet vs
+`strict-origin-when-cross-origin` côté Nginx). Le comportement réel d'un
+navigateur face à deux valeurs contradictoires pour le même en-tête n'est
+pas garanti cohérent entre navigateurs (et pour CSP spécifiquement, le
+spec impose une intersection des directives, pas le choix d'une seule
+politique) -- une seule source de vérité est nécessaire pour ces 4-là.
+
+Corrigé en désactivant ces 4 protections côté `helmet()`
+(`contentSecurityPolicy: false, hsts: false, frameguard: false,
+referrerPolicy: false`) et en laissant Nginx comme source unique --
+Nginx couvre déjà le site statique (que `helmet` ne voit jamais) et les
+trois environnements de façon uniforme, contrairement à `helmet` qui ne
+voit que les réponses de ce process Node. Le reste des protections par
+défaut de `helmet` (`Cross-Origin-Opener-Policy`,
+`Cross-Origin-Resource-Policy`, `Origin-Agent-Cluster`,
+`X-DNS-Prefetch-Control`, `X-Download-Options`,
+`X-Content-Type-Options` (même valeur des deux côtés, doublon inoffensif
+laissé tel quel), `X-Permitted-Cross-Domain-Policies`,
+`X-XSS-Protection`) reste actif : Nginx ne les pose nulle part. Revérifié
+réellement après correctif -- plus aucun doublon contradictoire :
+
+```
+$ curl -sk --resolve dev.secure-web-lab.local:8443:127.0.0.1 https://dev.secure-web-lab.local:8443/api/health -D -
+Strict-Transport-Security: max-age=31536000; includeSubDomains; preload
+X-Content-Type-Options: nosniff        # (dupliqué, même valeur -- inoffensif)
+X-Frame-Options: DENY
+Referrer-Policy: strict-origin-when-cross-origin
+Content-Security-Policy: default-src 'self'; base-uri 'self'; frame-ancestors 'none'
+Permissions-Policy: geolocation=(), microphone=(), camera=()
+Cross-Origin-Opener-Policy: same-origin
+Cross-Origin-Resource-Policy: same-origin
+...
+```
+
+Voir [`security/README.md`](../../security/README.md) pour le contexte
+complet de la Phase 7 (scans de config, TLS, fuzzing).
+
 ## Maintenance des dépendances : jamais une acceptation automatique des PR Dependabot
 
 Chaque bump proposé par Dependabot (voir

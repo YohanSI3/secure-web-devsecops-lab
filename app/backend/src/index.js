@@ -35,11 +35,31 @@ async function main() {
   // du client.
   app.set('trust proxy', 1);
 
-  // Les 6 règles ci-dessous ("good_helmet_checks") confirment que
+  // CSP/HSTS/X-Frame-Options/Referrer-Policy désactivés ici et laissés à
+  // Nginx (nginx/snippets/security-headers.conf, posés au niveau server
+  // donc déjà appliqués sur /api/) -- découvert en Phase 7 (scan d'en-têtes) :
+  // avec helmet() sans option, ces 4 en-têtes étaient posés EN DOUBLE avec
+  // des valeurs contradictoires sur toute réponse passée par Nginx (ex.
+  // X-Frame-Options: SAMEORIGIN via helmet vs DENY via Nginx, deux
+  // Content-Security-Policy différentes sur la même réponse). Nginx est la
+  // source de vérité unique pour ces 4-là (il couvre aussi le site
+  // statique, que helmet ne voit jamais) ; helmet garde tout le reste par
+  // défaut (COOP/CORP/Origin-Agent-Cluster/dns-prefetch/X-Download-Options/
+  // nosniff/X-Permitted-Cross-Domain-Policies/X-XSS-Protection), qui
+  // n'existent nulle part côté Nginx. Voir security/README.md (Phase 7).
+  //
+  // Les 5 règles ci-dessous ("good_helmet_checks") confirment que
   // helmet() ajoute bien ces en-têtes -- pas des problèmes, mal classées
   // "Blocking" par le pack Semgrep. Voir app/backend/README.md#sast.
-  // nosemgrep: ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_hsts,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_ienoopen,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_nosniff,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_x_powered_by,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_xss_filter
-  app.use(helmet());
+  // nosemgrep: ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_ienoopen,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_nosniff,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_x_powered_by,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_xss_filter
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+      hsts: false,
+      frameguard: false,
+      referrerPolicy: false,
+    })
+  );
   app.use(express.json());
 
   const PgSession = pgSessionFactory(session);
