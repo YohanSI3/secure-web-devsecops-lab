@@ -441,6 +441,81 @@ dotenv/nodemailer/pg, `deptest2@example.com` pour express) — aucune
 régression constatée sur l'inscription, la session, le refus RBAC, ni la
 déconnexion.
 
+**Troisième lot : `dotenv` 18.0.9 → 18.0.10 (patch), `helmet` 7.2.0 →
+9.0.0 (deux versions majeures), `nodemailer` 10.5.0 → 11.1.0 (majeure).**
+Revue menée sur le vrai changelog de chaque projet (pas supposée) :
+
+- **`helmet`** : `app.use(helmet())` est appelé **sans aucune option**
+  dans ce backend ([`src/index.js`](src/index.js)) — le cas le moins
+  exposé à un bump majeur, puisqu'aucune configuration personnalisée ne
+  peut référencer une clé renommée/retirée. Changelog réel de 8.0.0 à
+  9.0.0 : aucune entrée ne modifie le jeu d'en-têtes posés par l'appel
+  par défaut ; les changements listés (CSP qui exige désormais des
+  guillemets sur les valeurs comme `'self'`, HSTS `max-age` borné,
+  valeurs CSP typées string/array/Set) ne concernent que des options
+  explicites, absentes ici. Seul point bloquant potentiel réel :
+  **Node 22+ requis depuis la 9.0.0** — Node 24 (LTS active, choix déjà
+  fait pour ce projet) le satisfait largement, confirmé localement
+  (`node --version` → `v24.19.0`), **mais pas encore confirmé sur la
+  vraie machine WSL2** où tourne ce backend en pratique — à vérifier
+  avant de fusionner, pas supposé identique seulement parce que la
+  version locale convient.
+- **`nodemailer`** : seul changement cassant réel de la v11 (guide
+  officiel de migration) — un parsing d'adresse email plus strict
+  (rejette désormais les formats ambigus/malformés, par exemple un nom
+  d'affichage sans chevrons ou plusieurs adresses dans un seul champ).
+  Les deux usages de ce backend restent dans le cas explicitement
+  déclaré sûr par ce guide ("si vos adresses ressemblent à
+  `john@example.com`, aucun changement requis") : l'expéditeur est une
+  chaîne statique (`no-reply@secure-web-lab.local`), et le destinataire
+  passe toujours par `isValidEmail()`
+  ([`src/routes/auth.js`](src/routes/auth.js)) avant d'atteindre
+  `sendMail` — cette validation interdit déjà tout espace, guillemet,
+  chevron ou `@` multiple, donc garantit par construction la forme
+  simple que la v11 accepte sans changement.
+- **`dotenv`** : patch mineur, usage limité à `require('dotenv').config()`
+  sans option — risque négligeable.
+
+Fusionnés sur une branche de test (`deps/dependabot-batch-2`), conflit
+`package.json`/`package-lock.json` résolu par union des versions +
+régénération du lockfile (même méthode que les lots précédents, jamais
+de résolution manuelle des marqueurs de conflit dans le lockfile).
+Vérifié jusqu'ici : `npm audit` → 0 vulnérabilité, chargement des trois
+modules sans erreur (`require('helmet')`/`require('nodemailer')`/
+`require('dotenv')`), résolution confirmée dans le lockfile régénéré
+(`helmet@9.0.0`, `nodemailer@11.4.1`, `dotenv@18.0.10`).
+
+**Vérifié en conditions réelles sous WSL2** (sortie réelle, 2026-12-28) :
+
+```
+curl -s http://127.0.0.1:3000/health
+{"status":"ok","db":"ok"}
+
+curl -s -X POST http://127.0.0.1:3000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"deptest3@example.com","password":"[REDACTED]"}'
+{"id":"5","email":"deptest3@example.com","role":"user"}
+
+curl -s -X POST http://127.0.0.1:3000/auth/forgot-password \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"deptest3@example.com"}'
+{"message":"if_account_exists_email_sent"}
+```
+
+Email de réinitialisation confirmé reçu dans l'interface Mailpit
+(`http://127.0.0.1:8025`) — c'était le seul des trois changements avec
+un risque, même faible, de régression comportementale (parsing
+d'adresse Nodemailer v11), donc le point qui comptait le plus à
+vérifier réellement plutôt que supposer sûr depuis le changelog seul.
+
+Note sur `/auth/me` : un premier essai a renvoyé
+`{"error":"authentication_required"}`, mais c'est un artefact de la
+commande de test (le `--cookie-jar` n'avait été ajouté qu'à l'appel
+`/auth/me`, pas à l'appel `/auth/register` juste avant, donc aucun
+cookie de session n'avait été sauvegardé) — pas une régression liée aux
+paquets mis à jour, puisque `express-session`/`connect-pg-simple`
+(gestion de session) ne font pas partie de ce lot.
+
 ## Lancer en local
 
 ```bash
