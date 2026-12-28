@@ -53,8 +53,8 @@ async function main() {
   // par le pack Semgrep. `helmet_feature_disabled` signale la désactivation
   // elle-même, volontaire et justifiée juste au-dessus. Voir
   // app/backend/README.md#sast.
-  // nosemgrep: ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_ienoopen,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_nosniff,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_x_powered_by,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_xss_filter,ajinabraham.njsscan.headers.header_helmet_disabled.helmet_feature_disabled
   app.use(
+    // nosemgrep: ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_ienoopen,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_nosniff,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_x_powered_by,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_xss_filter,ajinabraham.njsscan.headers.header_helmet_disabled.helmet_feature_disabled
     helmet({
       contentSecurityPolicy: false,
       hsts: false,
