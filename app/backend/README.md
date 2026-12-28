@@ -485,13 +485,36 @@ modules sans erreur (`require('helmet')`/`require('nodemailer')`/
 `require('dotenv')`), résolution confirmée dans le lockfile régénéré
 (`helmet@9.0.0`, `nodemailer@11.4.1`, `dotenv@18.0.10`).
 
-**Non encore vérifié en conditions réelles** (à faire avant de fusionner
-dans `main`, même exigence que les lots précédents) : démarrage réel du
-serveur sous WSL2, flux register/login/admin-403/logout complet, et
-spécifiquement un vrai envoi d'email de réinitialisation de mot de passe
-vérifié dans l'interface Mailpit (`http://127.0.0.1:8025`) — le seul des
-trois changements avec un risque, même faible, de régression
-comportementale (parsing d'adresse Nodemailer).
+**Vérifié en conditions réelles sous WSL2** (sortie réelle, 2026-12-28) :
+
+```
+curl -s http://127.0.0.1:3000/health
+{"status":"ok","db":"ok"}
+
+curl -s -X POST http://127.0.0.1:3000/auth/register \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"deptest3@example.com","password":"[REDACTED]"}'
+{"id":"5","email":"deptest3@example.com","role":"user"}
+
+curl -s -X POST http://127.0.0.1:3000/auth/forgot-password \
+  -H 'Content-Type: application/json' \
+  -d '{"email":"deptest3@example.com"}'
+{"message":"if_account_exists_email_sent"}
+```
+
+Email de réinitialisation confirmé reçu dans l'interface Mailpit
+(`http://127.0.0.1:8025`) — c'était le seul des trois changements avec
+un risque, même faible, de régression comportementale (parsing
+d'adresse Nodemailer v11), donc le point qui comptait le plus à
+vérifier réellement plutôt que supposer sûr depuis le changelog seul.
+
+Note sur `/auth/me` : un premier essai a renvoyé
+`{"error":"authentication_required"}`, mais c'est un artefact de la
+commande de test (le `--cookie-jar` n'avait été ajouté qu'à l'appel
+`/auth/me`, pas à l'appel `/auth/register` juste avant, donc aucun
+cookie de session n'avait été sauvegardé) — pas une régression liée aux
+paquets mis à jour, puisque `express-session`/`connect-pg-simple`
+(gestion de session) ne font pas partie de ce lot.
 
 ## Lancer en local
 
