@@ -3,7 +3,7 @@
 # reproductible entre machines/contributeurs. Voir Notes/nginx/installation/.
 set -euo pipefail
 
-NGINX_VERSION="1.24.0-2ubuntu7.17"
+NGINX_VERSION="1.24.0-2ubuntu7.23"
 EXPECTED_CODENAME="noble"
 
 codename="$(. /etc/os-release && echo "${VERSION_CODENAME:-unknown}")"
