@@ -439,6 +439,27 @@ Cross-Origin-Resource-Policy: same-origin
 Voir [`security/README.md`](../../security/README.md) pour le contexte
 complet de la Phase 7 (scans de config, TLS, fuzzing).
 
+### SAST
+
+Semgrep (`p/nodejsscan`) remonte 6 règles sur l'appel `helmet()`
+([`src/index.js`](src/index.js)) -- toutes des faux positifs vis-à-vis de
+la décision ci-dessus, supprimées via `nosemgrep` avec justification en
+commentaire plutôt qu'ignorées globalement :
+
+- 5 règles `good_helmet_checks.helmet_header_*` : confirment que
+  `helmet()` ajoute bien tel ou tel en-tête -- c'est leur fonction
+  déclarée, mal classées "Blocking" par le pack plutôt qu'informatives.
+- `headers.header_helmet_disabled.helmet_feature_disabled` : signale la
+  désactivation volontaire de 4 protections `helmet()`, précisément la
+  décision documentée juste au-dessus (Nginx comme source unique pour
+  ces 4-là) -- pas un oubli, donc pas une vraie vulnérabilité au sens où
+  Semgrep la présente.
+
+Chaque suppression reste scopée à cet appel précis (`nosemgrep` en ligne,
+pas une exclusion de fichier/règle globale dans la config CI) : un futur
+`helmet()` ailleurs dans le code, ou un changement de ces options ici,
+refait remonter la règle normalement.
+
 ## Maintenance des dépendances : jamais une acceptation automatique des PR Dependabot
 
 Chaque bump proposé par Dependabot (voir

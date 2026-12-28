@@ -48,10 +48,12 @@ async function main() {
   // nosniff/X-Permitted-Cross-Domain-Policies/X-XSS-Protection), qui
   // n'existent nulle part côté Nginx. Voir security/README.md (Phase 7).
   //
-  // Les 5 règles ci-dessous ("good_helmet_checks") confirment que
-  // helmet() ajoute bien ces en-têtes -- pas des problèmes, mal classées
-  // "Blocking" par le pack Semgrep. Voir app/backend/README.md#sast.
-  // nosemgrep: ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_ienoopen,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_nosniff,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_x_powered_by,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_xss_filter
+  // Les 5 règles "good_helmet_checks" ci-dessous confirment que helmet()
+  // ajoute bien ces en-têtes -- pas des problèmes, mal classées "Blocking"
+  // par le pack Semgrep. `helmet_feature_disabled` signale la désactivation
+  // elle-même, volontaire et justifiée juste au-dessus. Voir
+  // app/backend/README.md#sast.
+  // nosemgrep: ajinabraham.njsscan.good.good_helmet_checks.helmet_header_dns_prefetch,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_ienoopen,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_nosniff,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_x_powered_by,ajinabraham.njsscan.good.good_helmet_checks.helmet_header_xss_filter,ajinabraham.njsscan.headers.header_helmet_disabled.helmet_feature_disabled
   app.use(
     helmet({
       contentSecurityPolicy: false,
