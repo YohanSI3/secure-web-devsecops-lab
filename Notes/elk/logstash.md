@@ -65,3 +65,49 @@ pertinent pour isoler la configuration du parsing (dans Logstash) de la
 simple collecte (Filebeat), ou pour utiliser directement Logstash en
 entrée de fichier sans Filebeat du tout si la séparation ne sert à
 rien dans ce contexte précis.
+
+## Comment Kibana finit par "voir" fail2ban — sans jamais lui être connecté
+
+Kibana ne se connecte **à aucun moment** à fail2ban, ni à aucune autre
+source de logs — voir
+[`kibana.md`](kibana.md#un-client-delasticsearch-pas-un-second-entrepôt-de-données) :
+il ne parle qu'à Elasticsearch. Toute la "connexion" réelle à fail2ban se
+joue entièrement en amont, dans Filebeat puis Logstash, avant qu'un seul
+document n'existe dans Elasticsearch. Fil complet, avec fail2ban comme
+exemple concret :
+
+1. **Filebeat lit le fichier** (`/var/log/fail2ban.log`, un `input` de
+   type `filestream` dédié à cette source) et **étiquette** chaque ligne
+   qu'il expédie avec un champ personnalisé (`fields: {service:
+   fail2ban}`) — un marqueur qui n'a rien à voir avec le contenu de la
+   ligne elle-même, juste une étiquette "d'où ça vient", portée par
+   chaque événement tout au long du reste du trajet.
+2. **Logstash reçoit un flux unique**, mélangeant les événements de
+   *toutes* les sources (Nginx, fail2ban, PostgreSQL, Vault — un seul
+   port d'écoute `beats`, une seule configuration de pipeline). Sans
+   cette étiquette, impossible de savoir quel filtre `grok` appliquer à
+   quelle ligne : le bloc `filter` du pipeline teste cette étiquette
+   (`if [fields][service] == "fail2ban" { ... }`) pour aiguiller chaque
+   événement vers le motif `grok` qui correspond réellement à son format
+   — un bloc `if` par source, dans le même fichier de pipeline, chacun
+   ignorant superbement les événements des autres sources.
+3. **Logstash écrit dans Elasticsearch** un document où l'étiquette
+   d'origine est conservée (sous une forme ou une autre, selon comment le
+   pipeline la recopie) à côté des champs extraits par `grok` propres à
+   fail2ban (niveau, module, IP bannie...) — un document Elasticsearch
+   parmi d'autres dans le même index, qui ne garde de son passage par
+   fail2ban que ce que le pipeline a choisi d'en extraire.
+4. **Kibana interroge cet index**, sans jamais savoir que fail2ban existe
+   en tant que tel — il voit des documents avec un champ `service` valant
+   `fail2ban` parmi d'autres valant `nginx`/`postgresql`/`vault`, et une
+   requête comme `service: fail2ban` dans Discover ou un tableau de bord
+   n'est rien de plus qu'un filtre sur ce champ, exactement comme pour
+   n'importe quel autre champ du document.
+
+Conséquence directe : ajouter une cinquième source de logs à ce lab ne
+demanderait **aucune modification de Kibana** — seulement un nouvel
+`input` Filebeat (avec sa propre étiquette) et un nouveau bloc `filter`
+Logstash (avec son propre motif `grok`). Kibana n'a besoin que d'un champ
+`service` cohérent dans les documents qu'il interroge ; il n'a jamais eu
+besoin, et n'aura jamais besoin, de connaître la liste des sources en
+amont.
