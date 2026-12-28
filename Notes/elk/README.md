@@ -25,6 +25,7 @@ Les choix concrets pour ce lab sont dans
   Filebeat et quand combiner les deux ; comment une source de logs
   (fail2ban en exemple filé) finit par être interrogeable dans Kibana
   sans que Kibana ne lui soit jamais directement connecté.
+
 - [`kibana.md`](kibana.md) — la couche de visualisation/requête :
   rôle vis-à-vis d'Elasticsearch, jetons d'enrôlement, keystore propre,
   clés de chiffrement internes et pourquoi leur absence désactive
