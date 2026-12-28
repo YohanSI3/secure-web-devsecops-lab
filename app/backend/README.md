@@ -441,6 +441,58 @@ dotenv/nodemailer/pg, `deptest2@example.com` pour express) — aucune
 régression constatée sur l'inscription, la session, le refus RBAC, ni la
 déconnexion.
 
+**Troisième lot : `dotenv` 18.0.9 → 18.0.10 (patch), `helmet` 7.2.0 →
+9.0.0 (deux versions majeures), `nodemailer` 10.5.0 → 11.1.0 (majeure).**
+Revue menée sur le vrai changelog de chaque projet (pas supposée) :
+
+- **`helmet`** : `app.use(helmet())` est appelé **sans aucune option**
+  dans ce backend ([`src/index.js`](src/index.js)) — le cas le moins
+  exposé à un bump majeur, puisqu'aucune configuration personnalisée ne
+  peut référencer une clé renommée/retirée. Changelog réel de 8.0.0 à
+  9.0.0 : aucune entrée ne modifie le jeu d'en-têtes posés par l'appel
+  par défaut ; les changements listés (CSP qui exige désormais des
+  guillemets sur les valeurs comme `'self'`, HSTS `max-age` borné,
+  valeurs CSP typées string/array/Set) ne concernent que des options
+  explicites, absentes ici. Seul point bloquant potentiel réel :
+  **Node 22+ requis depuis la 9.0.0** — Node 24 (LTS active, choix déjà
+  fait pour ce projet) le satisfait largement, confirmé localement
+  (`node --version` → `v24.19.0`), **mais pas encore confirmé sur la
+  vraie machine WSL2** où tourne ce backend en pratique — à vérifier
+  avant de fusionner, pas supposé identique seulement parce que la
+  version locale convient.
+- **`nodemailer`** : seul changement cassant réel de la v11 (guide
+  officiel de migration) — un parsing d'adresse email plus strict
+  (rejette désormais les formats ambigus/malformés, par exemple un nom
+  d'affichage sans chevrons ou plusieurs adresses dans un seul champ).
+  Les deux usages de ce backend restent dans le cas explicitement
+  déclaré sûr par ce guide ("si vos adresses ressemblent à
+  `john@example.com`, aucun changement requis") : l'expéditeur est une
+  chaîne statique (`no-reply@secure-web-lab.local`), et le destinataire
+  passe toujours par `isValidEmail()`
+  ([`src/routes/auth.js`](src/routes/auth.js)) avant d'atteindre
+  `sendMail` — cette validation interdit déjà tout espace, guillemet,
+  chevron ou `@` multiple, donc garantit par construction la forme
+  simple que la v11 accepte sans changement.
+- **`dotenv`** : patch mineur, usage limité à `require('dotenv').config()`
+  sans option — risque négligeable.
+
+Fusionnés sur une branche de test (`deps/dependabot-batch-2`), conflit
+`package.json`/`package-lock.json` résolu par union des versions +
+régénération du lockfile (même méthode que les lots précédents, jamais
+de résolution manuelle des marqueurs de conflit dans le lockfile).
+Vérifié jusqu'ici : `npm audit` → 0 vulnérabilité, chargement des trois
+modules sans erreur (`require('helmet')`/`require('nodemailer')`/
+`require('dotenv')`), résolution confirmée dans le lockfile régénéré
+(`helmet@9.0.0`, `nodemailer@11.4.1`, `dotenv@18.0.10`).
+
+**Non encore vérifié en conditions réelles** (à faire avant de fusionner
+dans `main`, même exigence que les lots précédents) : démarrage réel du
+serveur sous WSL2, flux register/login/admin-403/logout complet, et
+spécifiquement un vrai envoi d'email de réinitialisation de mot de passe
+vérifié dans l'interface Mailpit (`http://127.0.0.1:8025`) — le seul des
+trois changements avec un risque, même faible, de régression
+comportementale (parsing d'adresse Nodemailer).
+
 ## Lancer en local
 
 ```bash
